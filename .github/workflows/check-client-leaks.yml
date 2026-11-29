@@ -2,12 +2,16 @@ name: Client Name Leak Scan
 
 # Trusted workflow revision only. A candidate checkout is scanned as data; none of its
 # scripts, dependencies, hooks, or workflow actions execute in this job.
+# Pull requests arrive through workflow_run of the unprivileged PR Event Relay (a
+# base-loaded PR trigger is blocked by default from Dec 2, 2026). That run has the
+# secret for fork heads too. The open PR at the relay run's exact head is resolved
+# through the API; its title and body are scanned as data.
 on:
   push:
     branches: [test, main]
-  pull_request_target:
-    branches: [test, main]
-    types: [opened, synchronize, reopened, edited]
+  workflow_run:
+    workflows: [PR Event Relay]
+    types: [completed]
   issues:
     types: [opened, edited]
   issue_comment:
@@ -15,10 +19,12 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   scan:
     name: Client / prospect name leak scan
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -32,22 +38,63 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24.13.1'
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+      - name: Resolve relayed pull request
+        id: relay
+        if: github.event_name == 'workflow_run'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          RELAY_PR_PATH: ${{ runner.temp }}/relay-pr.json
         with:
-          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          script: |
+            const fs = require('node:fs');
+            const wr = context.payload.workflow_run;
+            const headSha = String(wr.head_sha || '');
+            if (!/^[0-9a-f]{40}$/.test(headSha)) return core.setFailed('Relay run has no valid head sha.');
+            const { owner, repo } = context.repo;
+            let candidates = [];
+            for (const item of wr.pull_requests || []) {
+              const { data } = await github.rest.pulls.get({ owner, repo, pull_number: item.number });
+              candidates.push(data);
+            }
+            const headOwner = wr.head_repository?.owner?.login;
+            if (candidates.length === 0 && headOwner && wr.head_branch) {
+              candidates = await github.paginate(github.rest.pulls.list, {
+                owner, repo, state: 'open', head: `${headOwner}:${wr.head_branch}`, per_page: 100,
+              });
+            }
+            const matches = candidates.filter((pr) =>
+              pr && pr.state === 'open' && pr.head?.sha === headSha && ['test', 'main'].includes(pr.base?.ref));
+            if (matches.length !== 1) {
+              core.info(`Relay run resolved to ${matches.length} open PRs into test or main at its head; nothing to scan.`);
+              core.setOutput('skip', 'true');
+              return;
+            }
+            const pr = matches[0];
+            fs.writeFileSync(process.env.RELAY_PR_PATH, JSON.stringify({ title: pr.title ?? '', body: pr.body ?? '' }), { flag: 'wx', mode: 0o600 });
+            core.setOutput('skip', 'false');
+            core.setOutput('repo', pr.head.repo.full_name);
+            core.setOutput('sha', headSha);
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        if: steps.relay.outputs.skip != 'true'
+        with:
+          repository: ${{ steps.relay.outputs.repo || github.repository }}
+          ref: ${{ steps.relay.outputs.sha || github.sha }}
           path: candidate
           persist-credentials: false
           submodules: false
           lfs: false
       - name: Prepare private rules for trusted scanner
+        if: steps.relay.outputs.skip != 'true'
         env:
           CLIENT_LEAK_RULES_JSON: ${{ secrets.CLIENT_LEAK_RULES_JSON }}
         run: node trusted/scripts/provision-client-rules.mts "$RUNNER_TEMP/client-rules.json"
       - name: Scan candidate files and event content as data
+        if: steps.relay.outputs.skip != 'true'
+        env:
+          RELAY_PR_PATH: ${{ runner.temp }}/relay-pr.json
         run: |
           node trusted/scripts/scan-event-content.mts "$RUNNER_TEMP/event-content.txt"
           node trusted/scripts/check-client-leaks.mts --rules "$RUNNER_TEMP/client-rules.json" candidate "$RUNNER_TEMP/event-content.txt"
       - name: Remove private scan inputs
         if: always()
-        run: rm -f -- "$RUNNER_TEMP/client-rules.json" "$RUNNER_TEMP/event-content.txt"
+        run: rm -f -- "$RUNNER_TEMP/client-rules.json" "$RUNNER_TEMP/event-content.txt" "$RUNNER_TEMP/relay-pr.json"
