@@ -1,0 +1,28 @@
+# Unprivileged relay for pull request events.
+#
+# This workflow has no token scopes, no secrets and no checkout. It exists only
+# so trusted workflow_run workflows on the default branch can react to pull
+# request events without a base-loaded PR trigger (blocked by default from
+# Dec 2, 2026). Those workflows resolve the pull request through the API and
+# never execute pull request code.
+#
+# A pull request that edits or deletes this file can only stop the trusted
+# workflows from running for itself.
+name: PR Event Relay
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+
+permissions: {}
+
+jobs:
+  relay:
+    name: pr-event-relay
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Relay event
+        env:
+          ACTION: ${{ github.event.action }}
+        run: echo "relay $ACTION"

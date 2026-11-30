@@ -26,9 +26,12 @@ rule file itself cannot be inside the candidate scope.
 The GitHub workflow runs code from its own trusted revision (`github.workflow_sha`)
 and checks out the candidate separately as data. This keeps scanner helpers
 aligned with the reviewed workflow even when a promotion targets an older branch.
-For `pull_request_target`, GitHub selects the workflow from the base repository's
-default branch; the PR target can be a different branch. See GitHub's
-[event documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target)
+Pull requests reach the scan through `workflow_run` of the unprivileged
+`PR Event Relay` workflow, so GitHub selects the scan workflow from the default
+branch; the PR target can be a different branch. The open PR at the relay run's
+exact head is resolved through the API, and its title and body are scanned as
+data. See GitHub's
+[event documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run)
 and [workflow context](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#github-context).
 The job never runs candidate scripts or installs
 candidate dependencies. Issue, pull-request and comment text is also treated as
