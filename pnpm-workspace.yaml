@@ -1,0 +1,8 @@
+# pnpm 12 reads its settings from this file.
+
+# Dependency build scripts. Only the packages set to true may run install
+# scripts. strictDepBuilds (default true) fails the install when a dependency
+# with an unreviewed build script appears. esbuild is a direct devDependency
+# (scripts/build-hooks.mts); its postinstall checks the platform binary.
+allowBuilds:
+  esbuild: true
