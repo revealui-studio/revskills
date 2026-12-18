@@ -2,10 +2,9 @@ name: Claim gates
 
 # product-readme claim honesty against this tree (hard-fail).
 # Builds @revealui/claim-gates from RevealUIStudio/revealui pinned to
-# 36cca469362a9264cf83ba8eb41a81dff7b24ec2 (revealui test head 2026-12-13).
-# The pin includes the revealui override that moves @renovatebot/pep440 to
-# 5.0.1 (ff968ead9), so the frozen install passes on Node 26.14.0. A floating
-# revealui test ref let an unrelated revealui dependency break this check.
+# 8d0f3e5283c613d8dcef45848c4ffa1db25049ec (revealui test head 2026-12-15,
+# the pnpm 12.29.0 and Node 26.15.0 merge, PR 3242). A floating revealui
+# test ref let an unrelated revealui dependency break this check.
 # Bump the pin deliberately when claim-gates rules change on revealui test.
 # (same engines as monorepo validate:claims; no full-copy scanner here).
 
@@ -23,8 +22,8 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
-  NODE_VERSION: "26.14.0"
-  PNPM_VERSION: "10.28.2"
+  NODE_VERSION: "26.15.0"
+  PNPM_VERSION: "12.29.0"
 
 jobs:
   claim-gates:
@@ -42,7 +41,7 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           repository: RevealUIStudio/revealui
-          ref: 36cca469362a9264cf83ba8eb41a81dff7b24ec2 # revealui test 2026-12-13, includes pep440 5.0.1
+          ref: 8d0f3e5283c613d8dcef45848c4ffa1db25049ec # revealui test 2026-12-15, pnpm 12.29.0 and Node 26.15.0
           path: revealui
           persist-credentials: false
 
