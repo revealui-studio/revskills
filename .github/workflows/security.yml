@@ -40,6 +40,8 @@ jobs:
         run: |
           gitleaks detect --no-banner --redact \
             --report-path /tmp/gitleaks-report.json --report-format json
+      - name: Test issue-body postgres placeholder rule
+        run: bash tests/test-gitleaks-issues-placeholders.sh
 
   no-submodules:
     name: Submodule Audit
