@@ -70,6 +70,20 @@ regex = '''\b(postgres(ql)?|mysql|mongodb(\+srv)?)://[^/\s:]+:[^@\s]+@'''
 keywords = ["postgres://", "postgresql://", "mysql://", "mongodb://", "mongodb+srv://"]
 tags = ["secret", "boundary-config"]
 
+  # Exempt only when BOTH the user and the password are plain shell-variable
+  # placeholders such as ${USER} and ${PASS}, made of a strict identifier
+  # ([A-Za-z_][A-Za-z0-9_]*). A literal on either side stays a finding, and so
+  # does any expansion with an operator or default value, such as
+  # ${PASS:-x}, ${PASS:=x}, ${PASS-x}, ${PASS:+x}, ${PASS:?x} or ${PASS/a/b}.
+  # regexTarget is match because this rule has no secret
+  # capture group, so the finding Secret is only the URL scheme.
+  [[rules.allowlists]]
+  description = "Shell-variable user and password placeholders are not credentials"
+  regexTarget = "match"
+  regexes = [
+    '''^(postgres(ql)?|mysql|mongodb(\+srv)?)://\$\{[A-Za-z_][A-Za-z0-9_]*\}:\$\{[A-Za-z_][A-Za-z0-9_]*\}@$''',
+  ]
+
 [[rules]]
 id = "revealui-evm-wallet-address"
 description = "EVM wallet address (e.g. Coinbase x402 receiving wallet)"
